@@ -24,7 +24,7 @@ export default {
   async execute(sock, chatUpdate) {
     try {
       if (chatUpdate.type !== 'notify') return;
-      for (const rawMsg of chatUpdate.messages || []) {
+      messageLoop: for (const rawMsg of chatUpdate.messages || []) {
       if (!rawMsg) continue;
       if (rawMsg.key && rawMsg.key.remoteJid === 'status@broadcast') continue;
 
@@ -143,7 +143,7 @@ export default {
       // --- SIKLUS HOOK 1: beforeMessage ---
       for (const hook of loader.hooks.beforeMessage) {
         const result = await hook.execute(m, { sock });
-        if (result === false) continue; 
+        if (result === false) continue messageLoop; 
       }
 
       const prefix = config.prefix;
@@ -215,7 +215,7 @@ export default {
       // --- SIKLUS HOOK 2: beforeCommand ---
       for (const hook of loader.hooks.beforeCommand) {
         const result = await hook.execute(m, { sock, command: cmdName, args });
-        if (result === false) continue;
+        if (result === false) continue messageLoop;
       }
 
       logger.info(`Menjalankan perintah: ${prefix}${cmdName} dari ${m.pushName}`);
