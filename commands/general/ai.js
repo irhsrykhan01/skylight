@@ -2,37 +2,26 @@ export default {
   name: 'ai',
   alias: ['gpt', 'skybot'],
   category: 'general',
-  desc: 'Bertanya sesuatu kepada asisten pintar SkyLight AI.',
+  desc: 'FAQ sederhana SkyLight; belum terhubung ke model AI.',
   async execute(m, { args }) {
-    const query = args.join(' ');
-    if (!query) return m.reply('Ketik pertanyaan Anda setelah perintah. Contoh: .ai apa itu SkyLight?');
-
-    await m.react('🧠');
-
-    // Jeda sejenak untuk simulasi berpikir
-    await new Promise(resolve => setTimeout(resolve, 800));
-
-    const responses = [
-      "Pertanyaan yang bagus! SkyLight dibangun sebagai pondasi kokoh untuk SkyVerse menggunakan Node.js ES Module.",
-      "Tentu! Anda bisa menambahkan perintah, event, atau plugin baru secara instan tanpa mengganggu core framework saya.",
-      "Sebagai asisten pintar, saya diprogram untuk menjadi ringan, cepat, dan mudah dipahami oleh pengembang.",
-      "Ada yang bisa saya bantu lagi mengenai framework SkyLight ini?"
-    ];
-
-    let replyText = `*🤖 [SKYLIGHT AI] 🤖*\n\n`;
-    
-    // Logika kata kunci pintar sederhana
-    const lowerQuery = query.toLowerCase();
-    if (lowerQuery.includes('skylight') || lowerQuery.includes('bot')) {
-      replyText += `SkyLight adalah sebuah framework bot WhatsApp modern berbasis Baileys yang ringan dan mengusung filosofi "Extend, Don't Modify".`;
-    } else if (lowerQuery.includes('siapa') || lowerQuery.includes('kamu')) {
-      replyText += `Saya adalah SkyLight AI, model kecerdasan buatan asisten Anda yang ditanamkan langsung pada bot ini.`;
-    } else {
-      // Pilih jawaban acak yang relevan
-      replyText += responses[Math.floor(Math.random() * responses.length)] + `\n\n_(Pertanyaan Anda: "${query}")_`;
+    const query = args.join(' ').trim();
+    if (!query) {
+      return m.reply('Ketik pertanyaan setelah perintah. Contoh: .ai apa itu SkyLight?');
     }
 
-    await m.reply(replyText);
-    await m.react('💡');
+    const lowerQuery = query.toLowerCase();
+    let answer;
+
+    if (lowerQuery.includes('skylight') || lowerQuery.includes('bot')) {
+      answer = 'SkyLight adalah framework bot WhatsApp berbasis Node.js ES Modules dan Baileys. Framework ini memisahkan command, event, plugin, dan service agar lebih mudah dirawat.';
+    } else if (lowerQuery.includes('prefix') || lowerQuery.includes('awalan')) {
+      answer = 'Prefix default SkyLight adalah titik (.). Prefix dapat diubah melalui environment variable PREFIX.';
+    } else if (lowerQuery.includes('owner') || lowerQuery.includes('pemilik')) {
+      answer = 'Nomor owner dikonfigurasi melalui environment variable OWNER_NUMBERS. Pisahkan beberapa nomor dengan koma dan gunakan kode negara tanpa tanda +.';
+    } else {
+      answer = 'Fitur ini saat ini hanya menyediakan FAQ dasar dan belum terhubung ke layanan/model AI. Pertanyaan umum tentang SkyLight, prefix, dan konfigurasi owner dapat dijawab oleh command ini.';
+    }
+
+    await m.reply(`*ℹ️ SKYLIGHT FAQ*\n\n${answer}`);
   }
 };
