@@ -1,8 +1,8 @@
-import makeWASocket, { 
-  useMultiFileAuthState, 
-  DisconnectReason, 
-  fetchLatestBaileysVersion, 
-  Browsers 
+import makeWASocket, {
+  useMultiFileAuthState,
+  DisconnectReason,
+  fetchLatestBaileysVersion,
+  Browsers
 } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import fs from 'fs';
@@ -12,94 +12,111 @@ import pc from 'picocolors';
 import config from '../../config.js';
 import { logger } from './logger.js';
 import loader from './loader.js';
-import { checkUpdates } from './updater.js'; // Import Update Checker
+import { checkUpdates } from './updater.js';
 
 class SkyLightClient {
   constructor() {
     this.sock = null;
     this.sessionPath = path.resolve('./session');
     this.pairingCodeRequested = false;
+    this.reconnectTimer = null;
+    this.isStarting = false;
   }
 
   async start() {
+    if (this.isStarting) {
+      logger.warn('Inisialisasi client masih berjalan; percobaan duplikat dilewati.');
+      return;
+    }
+
+    this.isStarting = true;
+
     try {
       const { state, saveCreds } = await useMultiFileAuthState(this.sessionPath);
+      const pairingEnabled = config.pairing.enabled;
+      const phoneNumber = config.pairing.phoneNumber;
 
-      // Memuat Command & Plugin dinamis sebelum memulai koneksi (Stage 12 & 13)
+      logger.info(`Login Mode: ${pairingEnabled ? 'PAIRING CODE' : 'QR CODE'}`);
+
+      if (pairingEnabled && !state.creds.registered && !/^\d{8,15}$/.test(phoneNumber)) {
+        logger.error(
+          'PAIRING CODE aktif, tetapi PAIRING_PHONE_NUMBER kosong/tidak valid. Isi nomor dengan kode negara dan angka saja (contoh format: 628xxxxxxxxxx).'
+        );
+        return;
+      }
+
       await loader.loadCommands();
       await loader.loadPlugins();
-
-      // --- MEMANGGIL AUTO UPDATE CHECKER ---
       await checkUpdates();
 
-      let version = [2, 3000, 1035194821]; 
+      let version = [2, 3000, 1035194821];
       try {
         const latestVersion = await fetchLatestBaileysVersion();
         if (latestVersion && latestVersion.version) {
           version = latestVersion.version;
           logger.info(`Menggunakan versi WhatsApp Protocol: ${version.join('.')}`);
         }
-      } catch (err) {
+      } catch {
         logger.warn('Gagal mengambil versi Baileys terbaru secara dinamis, menggunakan fallback.');
       }
 
-      this.sock = makeWASocket({
+      const socket = makeWASocket({
         auth: state,
-        version: version, 
-        logger: pino({ level: 'silent' }), 
-        printQRInTerminal: false, 
-        browser: Browsers.macOS('Desktop'), 
+        version,
+        logger: pino({ level: 'silent' }),
+        printQRInTerminal: false,
+        browser: Browsers.macOS('Desktop'),
         markOnlineOnConnect: true
       });
 
-      // Mendaftarkan seluruh event dinamis dari folder events/ (Stage 11)
-      await loader.loadEvents(this.sock);
+      this.sock = socket;
+      this.pairingCodeRequested = false;
 
-      this.sock.ev.on('creds.update', saveCreds);
+      await loader.loadEvents(socket);
+      socket.ev.on('creds.update', saveCreds);
 
-      this.sock.ev.on('connection.update', async (update) => {
+      socket.ev.on('connection.update', async (update) => {
         const { connection, lastDisconnect, qr } = update;
 
-        if (qr && !config.pairing.enabled) {
+        if (qr && !pairingEnabled) {
           logger.info('QR Code dideteksi. Silakan pindai menggunakan aplikasi WhatsApp Anda:');
           qrcode.generate(qr, { small: true });
         }
 
-        if (qr && config.pairing.enabled && !this.pairingCodeRequested) {
+        // Baileys emits a QR update as the signal that the socket is ready
+        // for requestPairingCode. In pairing mode, do not render that QR.
+        if (qr && pairingEnabled && !state.creds.registered && !this.pairingCodeRequested) {
           this.pairingCodeRequested = true;
+
           setTimeout(async () => {
             try {
-              const phoneNumber = config.pairing.phoneNumber.replace(/[^0-9]/g, '');
-              if (!phoneNumber) {
-                logger.error('Nomor telepon kosong atau tidak valid pada file config.js!');
-                this.pairingCodeRequested = false;
-                return;
-              }
-              logger.info(`Meminta Pairing Code untuk nomor: ${phoneNumber}...`);
-              const code = await this.sock.requestPairingCode(phoneNumber);
+              if (this.sock !== socket) return;
+
+              logger.info('Meminta Pairing Code dari server WhatsApp...');
+              const code = await socket.requestPairingCode(phoneNumber);
               const formattedCode = code?.match(/.{1,4}/g)?.join('-') || code;
-              
+
               console.log(pc.gray('─'.repeat(55)));
               logger.success(`Pairing Code Anda: ${pc.bold(pc.yellow(formattedCode))}`);
-              logger.info(`Silakan buka WhatsApp > Perangkat Tertaut > Tautkan Perangkat > Tautkan dengan nomor telepon saja.`);
+              logger.info('Buka WhatsApp > Perangkat Tertaut > Tautkan Perangkat > Tautkan dengan nomor telepon saja.');
               console.log(pc.gray('─'.repeat(55)));
-            } catch (err) {
-              logger.error('Gagal meminta Pairing Code dari server WhatsApp:', err);
+            } catch (error) {
+              logger.error('Gagal meminta Pairing Code dari server WhatsApp:', error);
               this.pairingCodeRequested = false;
             }
-          }, 3000); 
+          }, 2500);
         }
 
         if (connection === 'connecting') {
           logger.info('Mencoba menyambungkan ke server WhatsApp...');
         } else if (connection === 'open') {
           logger.success('SkyLight telah berhasil terhubung ke WhatsApp!');
-          logger.info(`Akun terhubung: ${this.sock.user.name || 'Bot'} (${this.sock.user.id.split(':')[0]})`);
-          this.pairingCodeRequested = false; 
+          logger.info(`Akun terhubung: ${socket.user.name || 'Bot'} (${socket.user.id.split(':')[0]})`);
+          this.pairingCodeRequested = false;
         } else if (connection === 'close') {
           const statusCode = lastDisconnect?.error?.output?.statusCode || lastDisconnect?.error?.code;
           const reason = lastDisconnect?.error?.message || 'Tidak diketahui';
-          
+
           logger.warn(`Koneksi terputus. Status Code: ${statusCode} | Alasan: ${reason}`);
 
           if (statusCode === DisconnectReason.loggedOut) {
@@ -108,21 +125,30 @@ class SkyLightClient {
             logger.info('Folder sesi berhasil dibersihkan. Silakan jalankan ulang bot untuk masuk kembali.');
             process.exit(0);
           } else {
-            logger.info('Mencoba menyambungkan kembali dalam 5 detik...');
-            setTimeout(() => this.start(), 5000);
+            this.scheduleReconnect();
           }
         }
       });
-
     } catch (error) {
       logger.error('Terjadi kegagalan saat inisialisasi client:', error);
-      this.handleCrash();
+      this.scheduleReconnect();
+    } finally {
+      this.isStarting = false;
     }
   }
 
+  scheduleReconnect() {
+    if (this.reconnectTimer) return;
+
+    logger.info('Mencoba menyambungkan kembali dalam 5 detik...');
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      this.start();
+    }, 5000);
+  }
+
   handleCrash() {
-    logger.warn('Mencoba melakukan recovery client dalam 5 detik...');
-    setTimeout(() => this.start(), 5000);
+    this.scheduleReconnect();
   }
 }
 
