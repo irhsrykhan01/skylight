@@ -14,10 +14,9 @@ A lightweight, modular WhatsApp bot built with Node.js ES modules and Baileys.
 git clone https://github.com/irhsrykhan01/skylight.git
 cd skylight
 npm install
-cp .env.example .env
 ```
 
-Set the environment variables in `.env` for local development, or configure the same variables in your hosting panel. This project does not load `.env` automatically; use your host's environment-variable support or add a dotenv loader deliberately.
+Set environment variables directly in your shell or hosting panel. The `.env.example` file is a reference template only; the application does not load `.env` automatically.
 
 ## Configuration
 
