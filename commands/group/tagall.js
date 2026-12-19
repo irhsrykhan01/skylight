@@ -1,6 +1,6 @@
 export default {
   name: 'tagall',
-  alias: ['everyone', 'absen'],
+  alias: ['everyone'],
   category: 'group',
   desc: 'Mention seluruh anggota grup dengan daftar nama.',
   groupOnly: true,
