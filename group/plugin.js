@@ -1,45 +1,44 @@
-import database from '../../lib/database.js';
-import loader from '../../src/core/loader.js';
+import database, { normalizePluginName } from '../lib/database.js';
+import loader from '../src/core/loader.js';
 
 export default {
   name: 'plugin',
   alias: ['pl'],
   category: 'group',
   desc: 'Mengaktifkan atau menonaktifkan plugin grup.',
-  // --- FLAG METADATA IZIN AKSES (Stage 17) ---
   groupOnly: true,
-  adminOnly: true, 
-  async execute(m, { sock, args }) {
-    // Seluruh baris pengecekan manual admin & group ditiadakan karena sudah ditangani core
+  adminOnly: true,
+  async execute(m, { args }) {
     const action = args[0]?.toLowerCase();
     const targetPlugin = args[1]?.toLowerCase();
 
-    // 1. Tampilkan daftar plugin jika tidak ada parameter lanjutan
     if (!action || action === 'list') {
-      let listMsg = `*🛠️ PENGATURAN PLUGIN GRUP 🛠️*\n\n`;
-      loader.plugins.forEach(pl => {
-        if (pl.category === 'group') {
-          const status = database.isPluginEnabled(m.from, pl.name) ? '🟢' : '🔴';
-          listMsg += `${status} *${pl.name}*\n  _${pl.desc}_\n\n`;
+      let listMsg = '*🛠️ PENGATURAN PLUGIN GRUP 🛠️*\n\n';
+      loader.plugins.forEach(plugin => {
+        if (plugin.category === 'group') {
+          const status = database.isPluginEnabled(m.from, plugin.name) ? '🟢' : '🔴';
+          listMsg += `${status} *${plugin.name}*\n  _${plugin.desc || 'Plugin grup'}_\n\n`;
         }
       });
-      listMsg += `Format penggunaan:\n.plugin enable <nama-plugin>\n.plugin disable <nama-plugin>`;
+      listMsg += 'Format penggunaan:\n.plugin enable <nama-plugin>\n.plugin disable <nama-plugin>';
       return m.reply(listMsg);
     }
 
-    // 2. Aktifkan atau Nonaktifkan Plugin
     if (action === 'enable' || action === 'disable') {
-      if (!targetPlugin) return m.reply('Harap masukkan nama plugin yang ingin Anda konfigurasi.');
-      
-      const pl = loader.plugins.get(targetPlugin);
-      if (!pl || pl.category !== 'group') {
+      if (!targetPlugin) return m.reply('Harap masukkan nama plugin yang ingin dikonfigurasi.');
+
+      const normalizedTarget = normalizePluginName(targetPlugin);
+      const entry = [...loader.plugins.entries()].find(([name, plugin]) =>
+        normalizePluginName(name) === normalizedTarget && plugin.category === 'group'
+      );
+      if (!entry) {
         return m.reply(`Plugin grup dengan nama "${targetPlugin}" tidak ditemukan.`);
       }
 
-      const status = action === 'enable';
-      database.setGroupPlugin(m.from, targetPlugin, status);
-
-      return m.reply(`Berhasil ${status ? 'mengaktifkan' : 'menonaktifkan'} plugin *${targetPlugin}* untuk grup ini.`);
+      const [pluginName] = entry;
+      const enabled = action === 'enable';
+      database.setGroupPlugin(m.from, pluginName, enabled);
+      return m.reply(`Berhasil ${enabled ? 'mengaktifkan' : 'menonaktifkan'} plugin *${pluginName}* untuk grup ini.`);
     }
 
     return m.reply('Aksi tidak valid. Gunakan: .plugin list / enable / disable');
