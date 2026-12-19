@@ -24,9 +24,9 @@ export default {
   async execute(sock, chatUpdate) {
     try {
       if (chatUpdate.type !== 'notify') return;
-      const rawMsg = chatUpdate.messages[0];
-      if (!rawMsg) return;
-      if (rawMsg.key && rawMsg.key.remoteJid === 'status@broadcast') return; 
+      for (const rawMsg of chatUpdate.messages || []) {
+      if (!rawMsg) continue;
+      if (rawMsg.key && rawMsg.key.remoteJid === 'status@broadcast') continue;
 
       // --- 1. DETEKSI ANTI-DELETE ---
       const protocolMessage = rawMsg.message?.protocolMessage;
@@ -51,12 +51,12 @@ export default {
             });
           }
         }
-        return; 
+        continue; 
       }
 
       // Serialisasi pesan masuk
       const m = await serialize(sock, rawMsg);
-      if (!m) return;
+      if (!m) continue;
 
       logger.info(`Pesan Masuk: [${m.pushName}] -> ${m.body || `[Tipe: ${m.type}]`}`);
 
@@ -86,7 +86,7 @@ export default {
               await sock.sendMessage(m.from, { delete: m.key });
             }
             await m.reply(`*⚠️ [ANTI-SPAM] ⚠️*\nJangan melakukan spamming di grup ini!\nTag Pengirim: @${m.sender.split('@')[0]}`, { mentions: [m.sender] });
-            return;
+            continue;
           }
         }
 
@@ -98,7 +98,7 @@ export default {
               await sock.sendMessage(m.from, { delete: m.key });
             }
             await m.reply(`*⚠️ [ANTI-LINK] ⚠️*\nTautan dilarang keras di grup ini!\nTag Pengirim: @${m.sender.split('@')[0]}`, { mentions: [m.sender] });
-            return;
+            continue;
           }
         }
 
@@ -110,7 +110,7 @@ export default {
               await sock.sendMessage(m.from, { delete: m.key });
             }
             await m.reply(`*⚠️ [ANTI-TOXIC] ⚠️*\nKata kotor terdeteksi! Jaga lisan Anda di grup ini.\nTag Pengirim: @${m.sender.split('@')[0]}`, { mentions: [m.sender] });
-            return;
+            continue;
           }
         }
 
@@ -123,7 +123,7 @@ export default {
               await sock.sendMessage(m.from, { delete: m.key });
             }
             await m.reply(`*⚠️ [ANTI-TAG SW] ⚠️*\nDilarang melakukan tag status (status@broadcast) di grup ini!\nTag Pengirim: @${m.sender.split('@')[0]}`, { mentions: [m.sender] });
-            return;
+            continue;
           }
         }
 
@@ -135,7 +135,7 @@ export default {
               await sock.sendMessage(m.from, { delete: m.key });
             }
             await m.reply(`*⚠️ [ANTI-TAG ALL] ⚠️*\nDilarang melakukan tag-all di grup ini!\nTag Pengirim: @${m.sender.split('@')[0]}`, { mentions: [m.sender] });
-            return;
+            continue;
           }
         }
       }
@@ -143,12 +143,12 @@ export default {
       // --- SIKLUS HOOK 1: beforeMessage ---
       for (const hook of loader.hooks.beforeMessage) {
         const result = await hook.execute(m, { sock });
-        if (result === false) return; 
+        if (result === false) continue; 
       }
 
       const prefix = config.prefix;
       const isCmd = m.body.startsWith(prefix);
-      if (!isCmd) return; 
+      if (!isCmd) continue; 
 
       const args = m.body.slice(prefix.length).trim().split(/ +/);
       const cmdName = args.shift().toLowerCase();
@@ -182,20 +182,20 @@ export default {
             
           await m.reply(`*❓ [SMART HELPER] ❓*\nMungkin yang Anda maksud adalah *${prefix}${resolvedCmd}*?`);
         }
-        return; 
+        continue; 
       }
 
       if (rawMsg.key.fromMe) {
         const ownerNumbers = config.owner.map(num => num.replace(/[^0-9]/g, ''));
         const senderNumber = m.sender.split('@')[0];
         if (!ownerNumbers.includes(senderNumber)) {
-          return;
+          continue;
         }
       }
 
       // VALIDASI HAK AKSES (Permission Checker)
       const hasPermission = await checkPermissions(m, { sock, commandObj: command });
-      if (!hasPermission) return;
+      if (!hasPermission) continue;
 
       // PROTEKSI COOLDOWN UTILITY PERINTAH BIASA
       const cooldownTime = (command.cooldown || 3) * 1000; 
@@ -207,7 +207,7 @@ export default {
         if (now < expirationTime) {
           const timeLeft = ((expirationTime - now) / 1000).toFixed(1);
           await m.reply(`*⚠️ [ANTI-SPAM] ⚠️*\nHarap tunggu *${timeLeft}s* sebelum menggunakan perintah ini lagi.`);
-          return;
+          continue;
         }
       }
       cooldowns.set(cooldownKey, now);
@@ -215,7 +215,7 @@ export default {
       // --- SIKLUS HOOK 2: beforeCommand ---
       for (const hook of loader.hooks.beforeCommand) {
         const result = await hook.execute(m, { sock, command: cmdName, args });
-        if (result === false) return;
+        if (result === false) continue;
       }
 
       logger.info(`Menjalankan perintah: ${prefix}${cmdName} dari ${m.pushName}`);
@@ -226,6 +226,7 @@ export default {
         await hook.execute(m, { sock, command: cmdName, args });
       }
 
+      }
     } catch (err) {
       logger.error('Error saat memproses messages.upsert:', err);
     }
